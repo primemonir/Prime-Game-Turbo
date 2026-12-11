@@ -698,19 +698,24 @@ collect_display() {
 collect_sf() {
     f="12-surfaceflinger.txt"
     if command -v dumpsys >/dev/null 2>&1; then
-        run_t 15 dumpsys SurfaceFlinger --list 2>"$DEVNULL" | head -n 200 > "$OUT_DIR/$f" 2>"$DEVNULL"
+        # Byte-capped (not line-capped): on some devices --list is ignored and
+        # dumpsys falls back to a full state dump whose single lines can be
+        # megabytes; head -n 200 once let such a dump grow a 1.2 GB file.
+        # 100 KB is far more than a real --list (a few KB of layer names).
+        run_t 15 dumpsys SurfaceFlinger --list 2>"$DEVNULL" | head -c 100000 > "$OUT_DIR/$f" 2>"$DEVNULL"
         if [ -s "$OUT_DIR/$f" ]; then
             {
                 printf '\n-- game layer (match on %s) --\n' "$GAME_PKG"
-                grep -i -F "$GAME_PKG" "$OUT_DIR/$f" || printf '(no layer name matches %s in the first 200 lines)\n' "$GAME_PKG"
+                grep -i -F "$GAME_PKG" "$OUT_DIR/$f" || printf '(no layer name matches %s in the captured output)\n' "$GAME_PKG"
             } >> "$OUT_DIR/$f" 2>"$DEVNULL"
-            status_add "$f" "OK" "SurfaceFlinger --list captured (first 200 lines)"
+            status_add "$f" "OK" "SurfaceFlinger --list captured (byte-capped at 100 KB)"
         else
             printf 'N/A: dumpsys SurfaceFlinger --list produced no output\n' > "$OUT_DIR/$f"
             status_add "$f" "N/A" "--list produced no output"
         fi
         # --latency availability (usage text only, no layer argument).
-        run_t 10 dumpsys SurfaceFlinger --latency 2>&1 | head -n 5 > "$OUT_DIR/12-surfaceflinger-latency.txt" 2>"$DEVNULL"
+        # Byte-capped like --list above (a single huge line must not grow the file).
+        run_t 10 dumpsys SurfaceFlinger --latency 2>&1 | head -c 10000 > "$OUT_DIR/12-surfaceflinger-latency.txt" 2>"$DEVNULL"
         status_add "12-surfaceflinger-latency.txt" "OK" "--latency usage captured (flag availability)"
     else
         printf 'N/A: dumpsys not found\n' > "$OUT_DIR/$f"
